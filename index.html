@@ -1,0 +1,1573 @@
+```html
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Merge Warsztat</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    /* Reset i stabilne dopasowanie do iframe w Google Sites (bez scale() i postMessage) */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      touch-action: manipulation;
+      overscroll-behavior: none;
+      overflow-x: hidden;
+    }
+
+    .workshop-bg {
+      background-color: #0f172a;
+      background-image:
+        radial-gradient(circle at 18% 0%, rgba(245, 158, 11, 0.14), transparent 42%),
+        radial-gradient(circle at 82% 100%, rgba(56, 189, 248, 0.12), transparent 42%),
+        linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 26px 26px, 26px 26px;
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 6px 8px calc(10px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: flex-start;
+      gap: 6px;
+      touch-action: manipulation;
+    }
+
+    /* Dedykowany slot powiadomień w przepływie dokumentu — zero uciekania poza iframe */
+    #notice-slot {
+      min-height: 24px;
+      width: 100%;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      padding: 3px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: #cbd5e1;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+    }
+
+    #notice-slot.is-alert {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: rgba(251, 191, 36, 0.75);
+      color: #fde68a;
+    }
+
+    #notice-slot.is-bonus {
+      background: rgba(236, 72, 153, 0.2);
+      border-color: rgba(244, 114, 182, 0.75);
+      color: #fbcfe8;
+    }
+
+    #notice-slot.is-ok {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(52, 211, 153, 0.75);
+      color: #a7f3d0;
+    }
+
+    /* Siatka 6x7 */
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-rows: repeat(7, minmax(0, 1fr));
+      gap: 4px;
+      width: 100%;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 14px;
+      padding: 5px;
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.45);
+    }
+
+    .cell {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 9px;
+      background: rgba(30, 41, 59, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.1s ease, border-color 0.1s ease, background 0.1s ease;
+    }
+
+    .cell.drag-over {
+      border-color: #fbbf24;
+      background: rgba(245, 158, 11, 0.24);
+      transform: scale(1.03);
+    }
+
+    .cell.merge-hint {
+      border-color: #34d399;
+      box-shadow: 0 0 10px rgba(52, 211, 153, 0.4);
+    }
+
+    .cell.selected {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.55);
+    }
+
+    .item-card {
+      position: relative;
+      width: 92%;
+      height: 92%;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      touch-action: none;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 4px 9px rgba(0, 0, 0, 0.35);
+      padding: 2px;
+    }
+
+    .item-card:active { cursor: grabbing; }
+
+    .item-svg {
+      width: 86%;
+      height: 86%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .item-svg svg { width: 100%; height: 100%; display: block; }
+
+    .item-lvl {
+      position: absolute;
+      bottom: 2px;
+      right: 3px;
+      font-size: 9px;
+      font-weight: 800;
+      line-height: 1.1;
+      padding: 1px 4px;
+      border-radius: 5px;
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      pointer-events: none;
+    }
+
+    .paint-dot {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+      pointer-events: none;
+    }
+
+    .gen-badge {
+      position: absolute;
+      top: -3px;
+      right: -3px;
+      width: 15px;
+      height: 15px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      border: 1.5px solid #fff7ed;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 8px;
+      pointer-events: none;
+    }
+
+    #btn-paint.drag-over {
+      border-color: #f472b6 !important;
+      background: rgba(236, 72, 153, 0.36) !important;
+      transform: scale(1.05);
+      box-shadow: 0 0 12px rgba(244, 114, 182, 0.6);
+    }
+
+    #drag-ghost {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      transform: translate(-50%, -50%) scale(1.12);
+      display: none;
+      width: 58px;
+      height: 58px;
+      border-radius: 12px;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+      border: 2px solid #fbbf24;
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.55);
+    }
+    #drag-ghost .item-svg { width: 100%; height: 100%; }
+
+    #fx-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9998;
+      overflow: hidden;
+    }
+
+    @keyframes floatUp {
+      0% { transform: translate(-50%, 0) scale(0.92); opacity: 1; }
+      100% { transform: translate(-50%, -40px) scale(1.12); opacity: 0; }
+    }
+    .floating-text {
+      position: fixed;
+      font-weight: 900;
+      font-size: 15px;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+      pointer-events: none;
+      animation: floatUp 0.8s ease-out forwards;
+      white-space: nowrap;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.4); opacity: 0; }
+      70% { transform: scale(1.14); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes mergeBoom {
+      0% { transform: scale(0.65) rotate(-7deg); filter: brightness(1.7); }
+      50% { transform: scale(1.18) rotate(4deg); filter: brightness(1.3); }
+      100% { transform: scale(1) rotate(0deg); filter: brightness(1); }
+    }
+    .anim-spawn { animation: popIn 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    .anim-merge { animation: mergeBoom 0.32s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+    .btn-3d {
+      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35), 0 6px 12px rgba(0, 0, 0, 0.3);
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+    .btn-3d:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+    }
+
+    .order-ready {
+      border-color: #34d399 !important;
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.22), rgba(15, 23, 42, 0.95)) !important;
+    }
+    .order-vip {
+      border-color: #facc15 !important;
+      background: linear-gradient(180deg, rgba(234, 179, 8, 0.2), rgba(15, 23, 42, 0.95)) !important;
+    }
+
+    /* Modale i nakładki: solidne tło (bez blur trapu w iframe), pointer-events: none gdy zamknięte */
+    .modal-backdrop,
+    #garage-overlay,
+    #unlock-overlay {
+      display: none;
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      background: rgba(2, 6, 23, 0.9);
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+    .modal-backdrop.is-open,
+    #garage-overlay.is-open,
+    #unlock-overlay.is-open {
+      display: flex;
+      pointer-events: auto;
+    }
+    #garage-overlay { z-index: 10002; cursor: pointer; }
+    #unlock-overlay { z-index: 10003; cursor: pointer; }
+
+    @keyframes garageDriveInOut {
+      0% { transform: translateX(-110%); opacity: 0; }
+      22% { transform: translateX(0); opacity: 1; }
+      62% { transform: translateX(0); opacity: 1; }
+      100% { transform: translateX(135%); opacity: 0.9; }
+    }
+    @keyframes wheelSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(720deg); }
+    }
+    @keyframes carBounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-2px); }
+    }
+    .garage-car-drive { animation: garageDriveInOut 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .garage-body-bounce { animation: carBounce 0.22s ease-in-out infinite; }
+    .garage-wheel-spin { animation: wheelSpin 1.8s cubic-bezier(0.3, 0, 0.2, 1) forwards; transform-origin: center center; }
+
+    ::-webkit-scrollbar { display: none; }
+  </style>
+</head>
+<body class="workshop-bg">
+
+  <div id="app">
+    <!-- 1. Górny pasek statystyk -->
+    <header class="flex items-center justify-between gap-1 bg-slate-900/90 border border-slate-700/80 rounded-xl px-2 py-1.5 shadow">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center font-black text-xs border border-sky-300/40 shrink-0">
+          <span id="stat-level">1</span>
+        </div>
+        <div class="flex flex-col leading-tight">
+          <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Poz.</span>
+          <div class="w-11 h-1.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700 mt-0.5">
+            <div id="xp-bar" class="h-full bg-gradient-to-r from-sky-400 to-indigo-400 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1 bg-slate-800/90 border border-amber-500/35 rounded-lg px-2 py-1">
+        <span class="text-xs leading-none">💰</span>
+        <span id="stat-coins" class="font-extrabold text-xs text-amber-300 tabular-nums">120</span>
+      </div>
+
+      <button id="btn-energy" type="button" class="flex items-center gap-1 bg-slate-800/90 border border-emerald-500/40 rounded-lg px-2 py-1 active:scale-95 transition">
+        <span class="text-xs leading-none">⚡</span>
+        <div class="flex flex-col items-start leading-none">
+          <span id="stat-energy" class="font-extrabold text-xs text-emerald-300 tabular-nums">30/30</span>
+          <span id="energy-timer" class="text-[8px] font-semibold text-slate-400 mt-0.5">Pełna</span>
+        </div>
+      </button>
+
+      <button id="btn-sound" type="button" aria-label="Dźwięk" class="w-7 h-7 rounded-lg bg-slate-800/90 border border-slate-700 flex items-center justify-center text-xs active:scale-95 transition shrink-0">🔊</button>
+      <button id="btn-help" type="button" aria-label="Instrukcja" class="w-7 h-7 rounded-lg bg-slate-800/90 border border-slate-700 flex items-center justify-center font-black text-xs text-sky-300 active:scale-95 transition shrink-0">?</button>
+    </header>
+
+    <!-- 2. Karta klienta / zamówienia -->
+    <section id="orders-container" class="w-full"></section>
+
+    <!-- 3. Dedykowany 1-linijkowy slot powiadomień (w przepływie, bez przycinania) -->
+    <div id="notice-slot" role="status" aria-live="polite">
+      Kliknij Karoserię lub Felgi i łącz pary!
+    </div>
+
+    <!-- 4. Plansza 6x7 -->
+    <main class="w-full">
+      <div id="board" class="board-grid"></div>
+    </main>
+
+    <!-- 5. Pasek informacji + Lakiernia + Sprzedaż -->
+    <div id="info-bar" class="h-8 rounded-lg bg-slate-900/90 border border-slate-700/80 px-2 flex items-center justify-between gap-1 text-xs">
+      <div class="flex items-center gap-1.5 min-w-0 flex-1">
+        <span id="info-icon" class="w-5 h-5 shrink-0 flex items-center justify-center text-xs">💡</span>
+        <span id="info-text" class="font-semibold text-slate-200 truncate text-[11px]">Przeciągnij karoserię na 🎨 Lakiernię!</span>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="btn-paint" type="button" class="px-2 py-1 rounded-md bg-pink-500/20 border border-pink-400/50 text-pink-200 font-black text-[10px] active:scale-95 transition flex items-center gap-1">
+          <span>🎨</span><span>Lakiernia</span>
+        </button>
+        <button id="btn-sell" type="button" class="hidden px-2 py-1 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-300 font-black text-[10px] active:scale-95 transition">
+          +<span id="sell-val">0</span>💰
+        </button>
+      </div>
+    </div>
+
+    <!-- 6. Dolna nawigacja -->
+    <footer class="grid grid-cols-5 gap-1">
+      <button id="btn-spawn-body" type="button" class="btn-3d rounded-lg bg-gradient-to-b from-amber-500 to-orange-600 border border-amber-300/60 py-2 px-0.5 flex flex-col items-center justify-center gap-0.5 text-slate-950 font-black text-[9px] leading-none">
+        <span class="text-sm leading-none">🚗</span>
+        <span>Karoseria</span>
+      </button>
+      <button id="btn-spawn-wheels" type="button" class="btn-3d rounded-lg bg-gradient-to-b from-sky-500 to-blue-600 border border-sky-300/60 py-2 px-0.5 flex flex-col items-center justify-center gap-0.5 text-white font-extrabold text-[9px] leading-none">
+        <span class="text-sm leading-none">🛞</span>
+        <span>Felgi</span>
+      </button>
+      <button id="btn-garage" type="button" class="relative btn-3d rounded-lg bg-gradient-to-b from-slate-600 to-slate-700 border border-slate-400/50 py-2 px-0.5 flex flex-col items-center justify-center gap-0.5 text-white font-extrabold text-[9px] leading-none">
+        <span class="text-sm leading-none">🏁</span>
+        <span>Garaż</span>
+        <span id="garage-progress-badge" class="absolute -top-1.5 -right-1 min-w-[22px] h-[14px] px-1 rounded-full bg-slate-950 border border-sky-400/70 text-sky-300 text-[8px] font-black flex items-center justify-center">2/20</span>
+      </button>
+      <button id="btn-upgrades" type="button" class="relative btn-3d rounded-lg bg-gradient-to-b from-emerald-500 to-teal-600 border border-emerald-300/60 py-2 px-0.5 flex flex-col items-center justify-center gap-0.5 text-slate-950 font-black text-[9px] leading-none">
+        <span class="text-sm leading-none">🛠️</span>
+        <span>Ulepsz</span>
+        <span id="upgrades-badge" class="hidden absolute -top-1.5 -right-1 min-w-[16px] h-[16px] px-0.5 rounded-full bg-amber-400 border-2 border-slate-950 text-slate-950 text-[9px] font-black flex items-center justify-center">!</span>
+      </button>
+      <button id="btn-quests" type="button" class="relative btn-3d rounded-lg bg-gradient-to-b from-indigo-500 to-violet-600 border border-indigo-300/60 py-2 px-0.5 flex flex-col items-center justify-center gap-0.5 text-white font-black text-[9px] leading-none">
+        <span class="text-sm leading-none">📜</span>
+        <span>Misje</span>
+        <span id="quests-badge" class="hidden absolute -top-1.5 -right-1 min-w-[16px] h-[16px] px-0.5 rounded-full bg-rose-500 border-2 border-slate-950 text-white text-[9px] font-black flex items-center justify-center">0</span>
+      </button>
+    </footer>
+  </div>
+
+  <!-- Ghost do przeciągania -->
+  <div id="drag-ghost">
+    <span class="item-svg" id="ghost-svg"></span>
+    <span class="item-lvl" id="ghost-lvl"></span>
+  </div>
+
+  <!-- Cząsteczki i pływające teksty -->
+  <div id="fx-layer"></div>
+
+  <!-- Animacja 2D wyjazdu z garażu -->
+  <div id="garage-overlay">
+    <div class="w-full max-w-[370px] rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden flex flex-col">
+      <div class="px-4 py-2.5 flex items-center justify-between border-b border-slate-800 gap-2">
+        <div class="flex flex-col min-w-0">
+          <span id="garage-subtitle" class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Projekt ukończony!</span>
+          <span id="garage-title" class="text-sm font-black text-white truncate">Auto + Felgi</span>
+        </div>
+        <div id="garage-reward" class="shrink-0 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-300 font-black text-xs">+0💰</div>
+      </div>
+      <div id="garage-bonus-banner" class="hidden px-3 py-1.5 bg-pink-500/20 border-b border-pink-400/30 text-center text-[11px] font-black text-pink-200"></div>
+      <div class="relative w-full h-40 bg-gradient-to-b from-slate-800 to-slate-900 overflow-hidden flex items-end">
+        <div id="garage-car-wrap" class="relative z-10 w-full flex items-center justify-center mb-8">
+          <div class="relative w-44 h-28 flex items-end justify-center">
+            <div id="garage-body-slot" class="garage-body-bounce w-44 h-28 flex items-center justify-center"></div>
+            <div id="garage-wheel-rear" class="garage-wheel-spin absolute bottom-[12px] left-[32px] w-11 h-11 flex items-center justify-center"></div>
+            <div id="garage-wheel-front" class="garage-wheel-spin absolute bottom-[12px] right-[32px] w-11 h-11 flex items-center justify-center"></div>
+          </div>
+        </div>
+        <div class="absolute inset-x-0 bottom-0 h-9 bg-slate-950 border-t-2 border-slate-700"></div>
+      </div>
+      <div class="py-2 text-center text-[10px] font-bold text-slate-400 bg-slate-950/70">Dotknij, aby pominąć</div>
+    </div>
+  </div>
+
+  <!-- Modal Lakierni -->
+  <div id="paint-modal" class="modal-backdrop">
+    <div class="w-full max-w-[360px] rounded-2xl bg-slate-900 border border-pink-500/60 p-4 shadow-2xl flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2"><span class="text-lg">🎨</span><h2 class="font-black text-base text-white">Lakiernia</h2></div>
+        <button id="paint-close" type="button" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 font-bold">✕</button>
+      </div>
+      <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+        <span id="paint-car-label" class="font-extrabold text-slate-200">Wybierz kolor</span>
+        <span id="paint-coins" class="font-black text-amber-300">💰 0</span>
+      </div>
+      <div id="paint-hint-bar" class="hidden text-[11px] font-bold text-pink-200 bg-pink-500/15 border border-pink-400/35 rounded-xl px-3 py-1.5 text-center"></div>
+      <div class="w-full h-24 rounded-xl bg-slate-950 border border-slate-700 flex items-center justify-center p-2">
+        <div id="paint-preview-svg" class="w-28 h-20 flex items-center justify-center"></div>
+      </div>
+      <div id="paint-swatches" class="grid grid-cols-3 gap-1.5"></div>
+      <button id="paint-confirm-btn" type="button" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-pink-500 to-rose-500 text-white font-black text-sm">Polakieruj</button>
+    </div>
+  </div>
+
+  <!-- Modal Misji i Osiągnięć -->
+  <div id="quests-modal" class="modal-backdrop">
+    <div class="w-full max-w-[380px] max-h-[82vh] rounded-2xl bg-slate-900 border border-slate-700 p-3.5 shadow-2xl flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2"><span class="text-lg">📜</span><h2 class="font-black text-base text-white">Misje i Osiągnięcia</h2></div>
+        <button id="quests-close" type="button" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 font-bold">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+        <button id="tab-daily" type="button" class="py-2 rounded-lg text-xs font-black bg-indigo-600 text-white flex items-center justify-center gap-1.5">
+          <span>Questy</span>
+          <span id="tab-daily-badge" class="hidden min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] items-center justify-center">0</span>
+        </button>
+        <button id="tab-ach" type="button" class="py-2 rounded-lg text-xs font-bold text-slate-400 flex items-center justify-center gap-1.5">
+          <span>Osiągnięcia</span>
+          <span id="tab-ach-badge" class="hidden min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] items-center justify-center">0</span>
+        </button>
+      </div>
+      <div id="quests-list" class="flex-1 overflow-y-auto flex flex-col gap-2"></div>
+    </div>
+  </div>
+
+  <!-- Modal Ulepszeń -->
+  <div id="upgrades-modal" class="modal-backdrop">
+    <div class="w-full max-w-[380px] max-h-[82vh] rounded-2xl bg-slate-900 border border-slate-700 p-3.5 shadow-2xl flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2"><span class="text-lg">🛠️</span><h2 class="font-black text-base text-white">Ulepszenia Warsztatu</h2></div>
+        <button id="upgrades-close" type="button" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 font-bold">✕</button>
+      </div>
+      <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+        <span class="text-slate-400 font-semibold">Twoje środki:</span>
+        <span id="upgrades-coins" class="font-black text-amber-300 text-sm">💰 0</span>
+      </div>
+      <div id="upgrades-list" class="flex-1 overflow-y-auto flex flex-col gap-2"></div>
+    </div>
+  </div>
+
+  <!-- Modal Garażu / Kolekcji -->
+  <div id="garage-collection-modal" class="modal-backdrop">
+    <div class="w-full max-w-[390px] max-h-[84vh] rounded-2xl bg-slate-900 border border-slate-700 p-3.5 shadow-2xl flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2"><span class="text-lg">🏁</span><h2 class="font-black text-base text-white">Garaż / Kolekcja</h2></div>
+        <button id="garage-collection-close" type="button" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 font-bold">✕</button>
+      </div>
+      <div class="flex-1 overflow-y-auto flex flex-col gap-3">
+        <div>
+          <div class="text-xs font-black text-amber-300 mb-1.5">🚗 Karoserie (<span id="garage-body-count">0</span>/10)</div>
+          <div id="garage-body-grid" class="grid grid-cols-5 gap-1.5"></div>
+        </div>
+        <div>
+          <div class="text-xs font-black text-sky-300 mb-1.5">🛞 Felgi (<span id="garage-wheel-count">0</span>/10)</div>
+          <div id="garage-wheel-grid" class="grid grid-cols-5 gap-1.5"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overlay Odblokowania -->
+  <div id="unlock-overlay">
+    <div class="w-full max-w-[290px] rounded-3xl bg-slate-900 border-2 border-amber-400/80 p-5 shadow-2xl flex flex-col items-center text-center gap-2">
+      <div class="text-xs font-black uppercase tracking-[0.2em] text-amber-400">GRATULACJE!</div>
+      <div class="text-sm font-bold text-slate-300">Odblokowałeś</div>
+      <div id="unlock-icon" class="w-24 h-24 rounded-2xl bg-slate-950 border border-slate-700 flex items-center justify-center p-2 my-1"></div>
+      <div id="unlock-name" class="text-xl font-black text-white">Kołpak</div>
+      <div id="unlock-sub" class="text-[11px] font-bold text-sky-300">Poz. 2 • Felgi</div>
+      <div class="text-[10px] text-slate-400 mt-1">Dotknij, aby zamknąć</div>
+    </div>
+  </div>
+
+  <!-- Modal Energii i Resetu -->
+  <div id="modal-overlay" class="modal-backdrop">
+    <div class="w-full max-w-[340px] rounded-2xl bg-slate-900 border border-slate-700 p-4 shadow-2xl flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-black text-base text-white">Energia i Ustawienia</h2>
+        <button id="modal-close" type="button" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 font-bold">✕</button>
+      </div>
+      <p id="modal-energy-desc" class="text-xs text-slate-300 leading-relaxed"></p>
+      <div id="reset-confirm-box" class="hidden rounded-xl bg-rose-950/60 border border-rose-500/60 p-3 flex flex-col gap-2">
+        <div class="text-xs font-extrabold text-rose-200">Na pewno zresetować cały postęp?</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="reset-confirm-yes" type="button" class="py-1.5 rounded-lg bg-rose-600 text-white font-black text-xs">Tak, resetuj</button>
+          <button id="reset-confirm-no" type="button" class="py-1.5 rounded-lg bg-slate-800 text-slate-200 font-bold text-xs">Anuluj</button>
+        </div>
+      </div>
+      <div class="flex flex-col gap-2">
+        <button id="modal-open-quests-btn" type="button" class="w-full py-2.5 rounded-xl bg-indigo-500 text-white font-black text-sm">📜 Przejdź do Misji po energię</button>
+        <button id="modal-open-upgrades-btn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm">🛠️ Ulepsz regenerację energii</button>
+        <button id="modal-reset-btn" type="button" class="w-full py-2 rounded-xl bg-slate-800 border border-rose-500/40 text-rose-300 font-bold text-xs mt-1">Resetuj postęp</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Instrukcji (3 kroki) -->
+  <div id="tutorial-modal" class="modal-backdrop">
+    <div class="w-full max-w-[360px] rounded-2xl bg-slate-900 border border-sky-500/50 p-4 shadow-2xl flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2"><span class="text-lg">📖</span><h2 class="font-black text-base text-white">Szybka instrukcja</h2></div>
+        <button id="tutorial-close" type="button" aria-label="Zamknij instrukcję" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 font-bold">✕</button>
+      </div>
+      <div class="flex flex-col gap-2">
+        <div class="rounded-xl bg-slate-800/80 border border-slate-700 p-2.5 flex items-start gap-2.5">
+          <span class="text-lg">🚗</span>
+          <div class="text-[11px] text-slate-300 leading-snug"><strong class="text-amber-300">1. Połącz auto:</strong> Klikaj Karoserię i Felgi, łącz takie same poziomy, aby dostarczyć auto klientowi.</div>
+        </div>
+        <div class="rounded-xl bg-slate-800/80 border border-slate-700 p-2.5 flex items-start gap-2.5">
+          <span class="text-lg">🎨</span>
+          <div class="text-[11px] text-slate-300 leading-snug"><strong class="text-pink-300">2. Polakieruj dla grupy:</strong> Przeciągnij karoserię do Lakierni i dopasuj kolor do grupy klienta po bonus ⚡ (VIP wymaga konkretnego lakieru).</div>
+        </div>
+        <div class="rounded-xl bg-slate-800/80 border border-slate-700 p-2.5 flex items-start gap-2.5">
+          <span class="text-lg">🛠️</span>
+          <div class="text-[11px] text-slate-300 leading-snug"><strong class="text-emerald-300">3. Ulepsz warsztat:</strong> Wydawaj monety na tańsze, stopniowe ulepszenia, aby ułatwić dostarczanie.</div>
+        </div>
+      </div>
+      <button id="tutorial-start-btn" type="button" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 text-white font-black text-sm">Zaczynamy! 🚗</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const COLS = 6;
+      const ROWS = 7;
+      const TOTAL_CELLS = COLS * ROWS;
+      const SAVE_KEY = 'merge_warsztat_sites_v1';
+      const TUTORIAL_KEY = 'merge_warsztat_tutorial_seen';
+      const DEFAULT_BODY_COLOR = '#d1d5db';
+
+      const PAINT_COLORS = [
+        { id: 'red', name: 'Czerwony', hex: '#dc2626' },
+        { id: 'black', name: 'Czarny', hex: '#1f2937' },
+        { id: 'blue', name: 'Niebieski', hex: '#2563eb' },
+        { id: 'green', name: 'Zielony', hex: '#16a34a' },
+        { id: 'gold', name: 'Złoty Metallic', hex: '#d97706' },
+        { id: 'pink', name: 'Różowy', hex: '#ec4899' }
+      ];
+      const PAINT_MAP = Object.fromEntries(PAINT_COLORS.map(p => [p.hex, p]));
+
+      const CLIENT_GROUPS = [
+        { id: 'elegant', label: 'Elegant', icon: '🤵', favoriteColor: '#1f2937', favoriteColorName: 'Czarny' },
+        { id: 'sport', label: 'Sportowiec', icon: '🏎️', favoriteColor: '#dc2626', favoriteColorName: 'Czerwony' },
+        { id: 'glamour', label: 'Glamour', icon: '💅', favoriteColor: '#ec4899', favoriteColorName: 'Różowy' },
+        { id: 'eco', label: 'Eko', icon: '🌲', favoriteColor: '#16a34a', favoriteColorName: 'Zielony' },
+        { id: 'collector', label: 'Kolekcjoner', icon: '👑', favoriteColor: '#d97706', favoriteColorName: 'Złoty Metallic' },
+        { id: 'student', label: 'Student', icon: '🎧', favoriteColor: '#2563eb', favoriteColorName: 'Niebieski' }
+      ];
+      const GROUP_MAP = Object.fromEntries(CLIENT_GROUPS.map(g => [g.id, g]));
+
+      function makeBodySvg(pathD, winD, color, accent = '#bae6fd') {
+        return `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="${pathD}" fill="${color}" stroke="#0f172a" stroke-width="2.6" stroke-linejoin="round"/>
+          <path d="${winD}" fill="${accent}" fill-opacity="0.88" stroke="#0f172a" stroke-width="1.6" stroke-linejoin="round"/>
+          <circle cx="18" cy="43" r="5.5" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+          <circle cx="46" cy="43" r="5.5" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+          <circle cx="18" cy="43" r="2.2" fill="#94a3b8"/>
+          <circle cx="46" cy="43" r="2.2" fill="#94a3b8"/>
+        </svg>`;
+      }
+
+      function makeWheelSvg(innerSvg, rimColor = '#cbd5e1', tireColor = '#0f172a', bgRing = '#334155') {
+        return `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="32" cy="32" r="27" fill="${tireColor}" stroke="#475569" stroke-width="2.5"/>
+          <circle cx="32" cy="32" r="19" fill="${bgRing}" stroke="${rimColor}" stroke-width="4.2"/>
+          ${innerSvg}
+          <circle cx="32" cy="32" r="4.5" fill="${rimColor}" stroke="#0f172a" stroke-width="1.5"/>
+        </svg>`;
+      }
+
+      function spokeLines(count, color, width = 3.6, offsetDeg = -90) {
+        let out = '';
+        for (let i = 0; i < count; i++) {
+          const ang = (offsetDeg + (360 / count) * i) * (Math.PI / 180);
+          out += `<line x1="32" y1="32" x2="${(32 + Math.cos(ang) * 18).toFixed(1)}" y2="${(32 + Math.sin(ang) * 18).toFixed(1)}" stroke="${color}" stroke-width="${width}" stroke-linecap="round"/>`;
+        }
+        return out;
+      }
+
+      function spokeDots(count, radius, color, dotR = 2.2, offsetDeg = -90) {
+        let out = '';
+        for (let i = 0; i < count; i++) {
+          const ang = (offsetDeg + (360 / count) * i) * (Math.PI / 180);
+          out += `<circle cx="${(32 + Math.cos(ang) * radius).toFixed(1)}" cy="${(32 + Math.sin(ang) * radius).toFixed(1)}" r="${dotR}" fill="${color}"/>`;
+        }
+        return out;
+      }
+
+      const CHAINS = {
+        body: [
+          { id: 'b1', lvl: 1, name: 'Maluch', value: 2, bg: 'linear-gradient(145deg,#475569,#334155)', pathD: 'M14 43 L14 31 L22 21 L42 21 L46 31 L50 34 L50 43 Z', winD: 'M23 23 L40 23 L43 31 L20 31 Z', defaultColor: DEFAULT_BODY_COLOR },
+          { id: 'b2', lvl: 2, name: 'Hatchback', value: 5, bg: 'linear-gradient(145deg,#334155,#1e293b)', pathD: 'M10 43 L11 30 L21 20 L41 20 L51 31 L54 34 L54 43 Z', winD: 'M22 22 L39 22 L45 30 L17 30 Z', defaultColor: DEFAULT_BODY_COLOR },
+          { id: 'b3', lvl: 3, name: 'Sedan', value: 10, bg: 'linear-gradient(145deg,#0f766e,#115e59)', pathD: 'M7 43 L8 33 L18 29 L24 21 L41 21 L47 30 L56 32 L57 43 Z', winD: 'M25 23 L40 23 L45 30 L20 30 Z', defaultColor: DEFAULT_BODY_COLOR },
+          { id: 'b4', lvl: 4, name: 'Kombi', value: 18, bg: 'linear-gradient(145deg,#0284c7,#0369a1)', pathD: 'M7 43 L8 29 L17 21 L43 21 L48 30 L57 32 L57 43 Z', winD: 'M18 23 L41 23 L45 30 L14 30 Z', defaultColor: DEFAULT_BODY_COLOR },
+          { id: 'b5', lvl: 5, name: 'Coupe', value: 34, bg: 'linear-gradient(145deg,#4f46e5,#3730a3)', pathD: 'M7 43 L9 34 L20 27 L27 22 L41 22 L49 30 L57 33 L57 43 Z', winD: 'M28 24 L40 24 L46 30 L23 30 Z', defaultColor: DEFAULT_BODY_COLOR },
+          { id: 'b6', lvl: 6, name: 'Cabrio', value: 65, bg: 'linear-gradient(145deg,#7e22ce,#581c87)', pathD: 'M7 43 L9 33 L25 32 L28 25 L36 25 L38 32 L56 33 L57 43 Z', winD: 'M30 26 L35 26 L37 32 L28 32 Z', defaultColor: DEFAULT_BODY_COLOR },
+          { id: 'b7', lvl: 7, name: 'Targa', value: 120, bg: 'linear-gradient(145deg,#be123c,#881337)', pathD: 'M7 43 L9 33 L18 29 L22 21 L34 21 L36 31 L44 31 L56 33 L57 43 Z', winD: 'M23 23 L32 23 L34 31 L20 31 Z', defaultColor: DEFAULT_BODY_COLOR },
+          { id: 'b8', lvl: 8, name: 'Pickup', value: 220, bg: 'linear-gradient(145deg,#c2410c,#9a3412)', pathD: 'M7 43 L7 31 L26 31 L28 20 L43 20 L47 30 L57 32 L57 43 Z', winD: 'M30 22 L41 22 L45 30 L30 30 Z', defaultColor: DEFAULT_BODY_COLOR },
+          { id: 'b9', lvl: 9, name: 'SUV', value: 400, bg: 'linear-gradient(145deg,#0369a1,#0c4a6e)', pathD: 'M8 43 L9 27 L16 18 L43 18 L48 29 L56 31 L56 43 Z', winD: 'M17 20 L41 20 L45 28 L13 28 Z', defaultColor: DEFAULT_BODY_COLOR },
+          { id: 'b10', lvl: 10, name: 'Supersamochód', value: 750, bg: 'linear-gradient(145deg,#eab308,#b45309)', pathD: 'M6 43 L9 35 L20 30 L28 23 L42 23 L54 32 L59 37 L58 43 Z M8 31 L14 31 L12 35 L7 35 Z', winD: 'M29 25 L41 25 L49 32 L25 32 Z', defaultColor: DEFAULT_BODY_COLOR }
+        ],
+        wheels: [
+          { id: 'w1', lvl: 1, name: 'Stalowa', value: 2, bg: 'linear-gradient(145deg,#475569,#334155)', svg: makeWheelSvg(spokeDots(8, 11.5, '#0f172a', 2.4), '#94a3b8', '#0f172a', '#475569') },
+          { id: 'w2', lvl: 2, name: 'Kołpak', value: 4, bg: 'linear-gradient(145deg,#52525b,#3f3f46)', svg: makeWheelSvg(`<circle cx="32" cy="32" r="14" fill="#cbd5e1" stroke="#64748b" stroke-width="1.5"/>${spokeDots(10, 10.5, '#334155', 1.8)}`, '#e2e8f0', '#0f172a', '#94a3b8') },
+          { id: 'w3', lvl: 3, name: '3-ramienna', value: 8, bg: 'linear-gradient(145deg,#0284c7,#0369a1)', svg: makeWheelSvg(spokeLines(3, '#e2e8f0', 6.5, -90), '#e2e8f0', '#0f172a', '#1e293b') },
+          { id: 'w4', lvl: 4, name: '4-ramienna', value: 15, bg: 'linear-gradient(145deg,#2563eb,#1d4ed8)', svg: makeWheelSvg(spokeLines(4, '#f8fafc', 5.4, -45), '#cbd5e1', '#0f172a', '#1e293b') },
+          { id: 'w5', lvl: 5, name: '5-ramienna', value: 28, bg: 'linear-gradient(145deg,#7c3aed,#5b21b6)', svg: makeWheelSvg(spokeLines(5, '#f8fafc', 4.6, -90), '#e2e8f0', '#0f172a', '#1e293b') },
+          { id: 'w6', lvl: 6, name: 'Wieloramienna', value: 50, bg: 'linear-gradient(145deg,#9333ea,#6b21a8)', svg: makeWheelSvg(spokeLines(10, '#e2e8f0', 2.4, -90), '#cbd5e1', '#0f172a', '#1e293b') },
+          { id: 'w7', lvl: 7, name: 'Mesh / BBS', value: 90, bg: 'linear-gradient(145deg,#d97706,#b45309)', svg: makeWheelSvg(`${spokeLines(8, '#fde68a', 2.1, -90)}${spokeLines(8, '#f59e0b', 1.6, -67.5)}<circle cx="32" cy="32" r="10.5" fill="none" stroke="#fde68a" stroke-width="1.8"/>`, '#f8fafc', '#0f172a', '#1e293b') },
+          { id: 'w8', lvl: 8, name: 'Kuta', value: 160, bg: 'linear-gradient(145deg,#ea580c,#c2410c)', svg: makeWheelSvg(`${spokeLines(6, '#38bdf8', 3.4, -90)}${spokeDots(6, 13.5, '#0f172a', 2, -60)}`, '#38bdf8', '#0f172a', '#1e293b') },
+          { id: 'w9', lvl: 9, name: 'Carbon', value: 290, bg: 'linear-gradient(145deg,#dc2626,#991b1b)', svg: makeWheelSvg(`${spokeLines(5, '#94a3b8', 5.2, -90)}<circle cx="32" cy="32" r="15" fill="none" stroke="#f43f5e" stroke-width="2.2" stroke-dasharray="6 4"/>`, '#f43f5e', '#020617', '#111827') },
+          { id: 'w10', lvl: 10, name: 'Złota Aero', value: 520, bg: 'linear-gradient(145deg,#eab308,#ca8a04)', svg: makeWheelSvg(`<circle cx="32" cy="32" r="15.5" fill="#f59e0b" fill-opacity="0.28" stroke="#fde047" stroke-width="2"/>${spokeLines(7, '#fef08a', 4, -90)}${spokeDots(7, 13, '#78350f', 1.8, -64)}`, '#facc15', '#0f172a', '#451a03') }
+        ]
+      };
+
+      const GENERATORS = {
+        gen_body: {
+          id: 'gen_body', name: 'Karoseria', chain: 'body', isGen: true,
+          bg: 'linear-gradient(145deg,#f59e0b,#b45309)',
+          svg: `<svg viewBox="0 0 64 64" fill="none"><rect x="8" y="16" width="48" height="34" rx="8" fill="#78350f" stroke="#fef3c7" stroke-width="2.5"/><path d="M16 40 L17 31 L24 24 L40 24 L45 31 L48 33 L48 40 Z" fill="#fef08a" stroke="#451a03" stroke-width="2"/></svg>`
+        },
+        gen_wheels: {
+          id: 'gen_wheels', name: 'Felgi', chain: 'wheels', isGen: true,
+          bg: 'linear-gradient(145deg,#0ea5e9,#0369a1)',
+          svg: `<svg viewBox="0 0 64 64" fill="none"><rect x="8" y="12" width="48" height="40" rx="8" fill="#0c4a6e" stroke="#e0f2fe" stroke-width="2.5"/><circle cx="32" cy="32" r="14" fill="#0f172a" stroke="#7dd3fc" stroke-width="3"/>${spokeLines(5, '#e0f2fe', 3, -90)}</svg>`
+        }
+      };
+
+      const ITEM_MAP = {};
+      CHAINS.body.forEach(i => { ITEM_MAP[i.id] = i; });
+      CHAINS.wheels.forEach(i => { ITEM_MAP[i.id] = i; });
+      Object.values(GENERATORS).forEach(g => { ITEM_MAP[g.id] = g; });
+
+      const CLIENT_PROFILES = [
+        { name: 'Tomek', avatar: '🧑‍🔧' },
+        { name: 'Anna', avatar: '👩‍💼' },
+        { name: 'Marek', avatar: '👨‍🚀' },
+        { name: 'Kasia', avatar: '👩‍🎨' },
+        { name: 'Piotr', avatar: '🧔' },
+        { name: 'Ola', avatar: '👩‍🔧' },
+        { name: 'Michał', avatar: '😎' }
+      ];
+
+      const UPGRADE_DEFS = [
+        { id: 'regen', name: 'Ekspres do kawy', emoji: '☕', desc: '-3s regeneracji energii (60s→36s)', maxLvl: 8, baseCost: 40, costStep: 1.45 },
+        { id: 'battery', name: 'Większy zbiornik', emoji: '🔋', desc: '+2 maks. energii za poziom', maxLvl: 8, baseCost: 45, costStep: 1.5 },
+        { id: 'profit', name: 'Lepsze narzędzia', emoji: '💎', desc: '+4% monet od klientów za poziom', maxLvl: 8, baseCost: 35, costStep: 1.45 },
+        { id: 'lucky', name: 'Złota rączka', emoji: '🍀', desc: '+2% szansy na poz. 2 z generatora', maxLvl: 8, baseCost: 50, costStep: 1.5 },
+        { id: 'painter', name: 'Mistrz Lakierni', emoji: '🎨', desc: '-4% ceny lakieru, +1⚡ co 2 poz.', maxLvl: 6, baseCost: 40, costStep: 1.5 }
+      ];
+
+      const getItemSvg = (itemId, colorOverride = null) => {
+        const item = ITEM_MAP[itemId];
+        if (!item) return '';
+        if (item.pathD) return makeBodySvg(item.pathD, item.winD, colorOverride || item.defaultColor || DEFAULT_BODY_COLOR);
+        return item.svg || '';
+      };
+      const getCellId = v => (!v ? null : (typeof v === 'string' ? v : v.id));
+      const getCellColor = v => (!v || typeof v === 'string' ? null : (v.color || null));
+      const isBodyId = id => typeof id === 'string' && id.startsWith('b');
+      const getPaintName = hex => (PAINT_MAP[hex] ? PAINT_MAP[hex].name : 'Srebrny');
+      const getClientGroup = c => (c && GROUP_MAP[c.groupId]) || CLIENT_GROUPS[0];
+
+      let state = {
+        board: new Array(TOTAL_CELLS).fill(null),
+        coins: 120,
+        energy: 30,
+        level: 1,
+        xp: 0,
+        clientCounter: 0,
+        clientQueue: [],
+        upgrades: { regen: 0, battery: 0, profit: 0, lucky: 0, painter: 0 },
+        discovered: { body: [1], wheels: [1] },
+        soundOn: true,
+        lastRegenTime: Date.now(),
+        stats: { totalMerges: 0, totalOrders: 0, totalSpawns: 0, maxItemLvl: 1, maxBodyLvl: 1, maxWheelLvl: 1 },
+        dailyQuests: [],
+        achievements: []
+      };
+
+      let activeQuestTab = 'daily';
+      let selectedIdx = null;
+      let paintTargetIdx = null;
+      let paintSelectedColor = PAINT_COLORS[0].hex;
+      let dragState = { active: false, fromIdx: null, startX: 0, startY: 0, moved: false, pointerId: null };
+      let garageTimer = null;
+      let unlockTimer = null;
+      let noticeTimer = null;
+      let audioCtx = null;
+
+      const getMaxEnergy = () => 30 + (state.upgrades.battery || 0) * 2;
+      const getPainterLevel = () => state.upgrades.painter || 0;
+      const getColorBonusEnergy = () => 2 + Math.floor(getPainterLevel() / 2);
+      const getEnergyRegenMs = () => Math.max(36, 60 - Math.min(8, state.upgrades.regen || 0) * 3) * 1000;
+      const getProfitMultiplier = () => 1 + (state.upgrades.profit || 0) * 0.04;
+      const getLuckyChance = () => (state.upgrades.lucky || 0) * 0.02;
+      const getUpgradeCost = (def, lvl) => Math.round(def.baseCost * Math.pow(def.costStep, lvl));
+      const getPaintCost = lvl => Math.max(10, Math.round((20 + lvl * 8) * (1 - getPainterLevel() * 0.04)));
+      const clampEnergy = v => Math.max(0, Math.min(getMaxEnergy(), v));
+
+      function getAudioCtx() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        return audioCtx;
+      }
+
+      function playTone(f1, f2, dur, type = 'sine', g = 0.07) {
+        if (!state.soundOn) return;
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        try {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(f1, ctx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(f2, ctx.currentTime + dur);
+          gain.gain.setValueAtTime(g, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + dur);
+        } catch (e) {}
+      }
+
+      const sfx = {
+        spawn: () => playTone(320, 520, 0.08, 'triangle', 0.06),
+        merge: lvl => playTone(360 + Math.min(lvl, 10) * 45, 720, 0.14, 'triangle', 0.08),
+        order: () => { playTone(523, 784, 0.14, 'triangle', 0.08); setTimeout(() => playTone(784, 1046, 0.18, 'sine', 0.08), 110); },
+        paint: () => playTone(880, 1280, 0.1, 'sine', 0.06),
+        sell: () => playTone(680, 980, 0.1, 'sine', 0.07),
+        error: () => playTone(180, 120, 0.11, 'sawtooth', 0.05),
+        click: () => playTone(440, 480, 0.04, 'sine', 0.04),
+        unlock: () => playTone(587, 1174, 0.22, 'triangle', 0.09)
+      };
+
+      const noticeSlotEl = document.getElementById('notice-slot');
+      function showNotice(msg, tone = 'alert') {
+        noticeSlotEl.textContent = msg;
+        noticeSlotEl.className = `is-${tone}`;
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => {
+          noticeSlotEl.textContent = 'Kliknij Karoserię lub Felgi i łącz pary!';
+          noticeSlotEl.className = '';
+        }, 2400);
+      }
+
+      function createDefaultDailyQuests() {
+        return [
+          { id: 'q_merge', title: 'Łącz i buduj', desc: 'Połącz {t} par części', type: 'merge', target: 15, progress: 0, rewardEnergy: 3, rewardCoins: 20, tier: 1 },
+          { id: 'q_spawn', title: 'Praca wre', desc: 'Wytwórz {t} elementów', type: 'spawn', target: 25, progress: 0, rewardEnergy: 3, rewardCoins: 25, tier: 1 },
+          { id: 'q_order', title: 'Obsługa klienta', desc: 'Złóż {t} auta dla klientów', type: 'order', target: 2, progress: 0, rewardEnergy: 4, rewardCoins: 35, tier: 1 },
+          { id: 'q_lvl', title: 'Nowy model', desc: 'Osiągnij część poz. {t}', type: 'reach_lvl', target: 3, progress: 1, rewardEnergy: 3, rewardCoins: 30, tier: 1 }
+        ];
+      }
+
+      function createDefaultAchievements() {
+        return [
+          { id: 'a_merge1', title: 'Pierwsze połączenie', desc: 'Połącz 2 części po raz pierwszy', type: 'total_merges', target: 1, rewardEnergy: 4, rewardCoins: 15, claimed: false },
+          { id: 'a_merge50', title: 'Majsterkowicz', desc: 'Wykonaj łącznie 50 połączeń', type: 'total_merges', target: 50, rewardEnergy: 5, rewardCoins: 40, claimed: false },
+          { id: 'a_body6', title: 'Karoseria poz. 6', desc: 'Stwórz Cabrio (poz. 6)', type: 'max_body_lvl', target: 6, rewardEnergy: 5, rewardCoins: 50, claimed: false },
+          { id: 'a_wheel6', title: 'Felgi poz. 6', desc: 'Stwórz felgę Wieloramienną (poz. 6)', type: 'max_wheel_lvl', target: 6, rewardEnergy: 5, rewardCoins: 50, claimed: false },
+          { id: 'a_orders10', title: 'Zaufany warsztat', desc: 'Zrealizuj łącznie 10 zamówień', type: 'total_orders', target: 10, rewardEnergy: 6, rewardCoins: 60, claimed: false },
+          { id: 'a_lvl8', title: 'Mistrz Warsztatu', desc: 'Stwórz część poz. 8', type: 'max_lvl', target: 8, rewardEnergy: 6, rewardCoins: 100, claimed: false }
+        ];
+      }
+
+      function createClient(easy = false) {
+        state.clientCounter += 1;
+        const isVip = state.clientCounter % 5 === 0;
+        const profile = CLIENT_PROFILES[Math.floor(Math.random() * CLIENT_PROFILES.length)];
+        const group = CLIENT_GROUPS[Math.floor(Math.random() * CLIENT_GROUPS.length)];
+        const minLvl = easy ? 2 : Math.min(4, Math.floor(state.level / 2) + 2);
+        const maxLvl = easy ? 3 : Math.min(9, Math.max(5, state.level + 3));
+        const bodyLvl = Math.floor(Math.random() * (maxLvl - minLvl + 1)) + minLvl;
+        const wheelLvl = Math.floor(Math.random() * (maxLvl - minLvl + 1)) + minLvl;
+        const bodyItem = CHAINS.body[bodyLvl - 1];
+        const wheelItem = CHAINS.wheels[wheelLvl - 1];
+        const normalReward = 20 + Math.round((bodyItem.value + wheelItem.value) * 1.55);
+
+        return {
+          uid: 'cli_' + Math.random().toString(36).slice(2, 8),
+          isVip,
+          groupId: group.id,
+          requiredColor: isVip ? group.favoriteColor : null,
+          requiredColorName: isVip ? group.favoriteColorName : null,
+          name: profile.name,
+          avatar: profile.avatar,
+          bodyId: bodyItem.id,
+          wheelId: wheelItem.id,
+          items: [bodyItem.id, wheelItem.id],
+          baseReward: isVip ? Math.round(normalReward * 1.5) : normalReward,
+          rewardEnergy: Math.min(5, Math.max(2, Math.floor((bodyLvl + wheelLvl) * 0.35) + 1)),
+          xp: Math.round((14 + (bodyLvl + wheelLvl) * 5) * (isVip ? 1.25 : 1))
+        };
+      }
+
+      function saveGame() {
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) {}
+      }
+
+      function initNewGame() {
+        state = {
+          board: new Array(TOTAL_CELLS).fill(null),
+          coins: 120,
+          energy: 30,
+          level: 1,
+          xp: 0,
+          clientCounter: 0,
+          clientQueue: [],
+          upgrades: { regen: 0, battery: 0, profit: 0, lucky: 0, painter: 0 },
+          discovered: { body: [1], wheels: [1] },
+          soundOn: state.soundOn,
+          lastRegenTime: Date.now(),
+          stats: { totalMerges: 0, totalOrders: 0, totalSpawns: 0, maxItemLvl: 1, maxBodyLvl: 1, maxWheelLvl: 1 },
+          dailyQuests: createDefaultDailyQuests(),
+          achievements: createDefaultAchievements()
+        };
+        state.board[36] = 'gen_body';
+        state.board[41] = 'gen_wheels';
+        state.clientQueue = [createClient(true), createClient(false), createClient(false)];
+        selectedIdx = null;
+        saveGame();
+      }
+
+      function loadGame() {
+        try {
+          const raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return false;
+          const p = JSON.parse(raw);
+          if (!p || !Array.isArray(p.board) || p.board.length !== TOTAL_CELLS) return false;
+          state = {
+            ...state,
+            ...p,
+            upgrades: { regen: 0, battery: 0, profit: 0, lucky: 0, painter: 0, ...(p.upgrades || {}) },
+            stats: { totalMerges: 0, totalOrders: 0, totalSpawns: 0, maxItemLvl: 1, maxBodyLvl: 1, maxWheelLvl: 1, ...(p.stats || {}) },
+            dailyQuests: Array.isArray(p.dailyQuests) && p.dailyQuests.length ? p.dailyQuests : createDefaultDailyQuests(),
+            achievements: Array.isArray(p.achievements) && p.achievements.length ? p.achievements : createDefaultAchievements(),
+            clientQueue: Array.isArray(p.clientQueue) ? p.clientQueue : []
+          };
+          while (state.clientQueue.length < 3) state.clientQueue.push(createClient(state.clientQueue.length === 0));
+          state.energy = clampEnergy(Number(state.energy) || 0);
+          const now = Date.now();
+          const regenMs = getEnergyRegenMs();
+          if (state.energy < getMaxEnergy() && state.lastRegenTime) {
+            const elapsed = Math.max(0, now - state.lastRegenTime);
+            const gained = Math.floor(elapsed / regenMs);
+            if (gained > 0) {
+              state.energy = clampEnergy(state.energy + gained);
+              state.lastRegenTime = now - (elapsed % regenMs);
+            }
+          } else {
+            state.lastRegenTime = now;
+          }
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      const xpNeededForLevel = lvl => lvl * 120 + (lvl - 1) * 40;
+
+      function spawnFloatingText(x, y, text, color = '#fde047') {
+        const el = document.createElement('div');
+        el.className = 'floating-text';
+        el.style.left = x + 'px';
+        el.style.top = y + 'px';
+        el.style.color = color;
+        el.textContent = text;
+        document.getElementById('fx-layer').appendChild(el);
+        setTimeout(() => el.remove(), 820);
+      }
+
+      function addXp(amount, x, y) {
+        state.xp += amount;
+        let needed = xpNeededForLevel(state.level);
+        while (state.xp >= needed) {
+          state.xp -= needed;
+          state.level += 1;
+          state.coins += 25 * state.level;
+          state.energy = clampEnergy(state.energy + 6);
+          showNotice(`🎉 Awans na poz. ${state.level}! +${25 * state.level}💰 +6⚡`, 'ok');
+          needed = xpNeededForLevel(state.level);
+        }
+        if (x !== undefined) spawnFloatingText(x, y, `+${amount} XP`, '#7dd3fc');
+      }
+
+      function trackQuestProgress(type, value = 1) {
+        let completedNow = false;
+        if (type === 'merge') state.stats.totalMerges += value;
+        else if (type === 'order') state.stats.totalOrders += value;
+        else if (type === 'spawn') state.stats.totalSpawns += value;
+        else if (type === 'reach_lvl') state.stats.maxItemLvl = Math.max(state.stats.maxItemLvl, value);
+
+        state.dailyQuests.forEach(q => {
+          const prevDone = q.progress >= q.target;
+          if (q.type === type) {
+            q.progress = type === 'reach_lvl' ? Math.max(q.progress, value) : Math.min(q.target, q.progress + value);
+          }
+          if (!prevDone && q.progress >= q.target) completedNow = true;
+        });
+        if (completedNow) showNotice('📜 Misja ukończona! Odbierz nagrodę', 'ok');
+      }
+
+      function getAchievementProgress(ach) {
+        if (ach.type === 'total_merges') return state.stats.totalMerges;
+        if (ach.type === 'total_orders') return state.stats.totalOrders;
+        if (ach.type === 'max_lvl') return state.stats.maxItemLvl;
+        if (ach.type === 'max_body_lvl') return state.stats.maxBodyLvl || 1;
+        if (ach.type === 'max_wheel_lvl') return state.stats.maxWheelLvl || 1;
+        return 0;
+      }
+
+      function isItemDiscovered(itemId) {
+        const item = ITEM_MAP[itemId];
+        if (!item || item.isGen) return true;
+        const key = isBodyId(itemId) ? 'body' : 'wheels';
+        return Array.isArray(state.discovered[key]) && state.discovered[key].includes(item.lvl);
+      }
+
+      const unlockOverlayEl = document.getElementById('unlock-overlay');
+      function closeUnlockOverlay() { clearTimeout(unlockTimer); unlockOverlayEl.classList.remove('is-open'); }
+      function showUnlockPopup(key, item) {
+        document.getElementById('unlock-icon').innerHTML = getItemSvg(item.id);
+        document.getElementById('unlock-name').textContent = item.name;
+        document.getElementById('unlock-sub').textContent = `Poz. ${item.lvl} • ${key === 'body' ? 'Karoseria' : 'Felgi'}`;
+        unlockOverlayEl.classList.add('is-open');
+        sfx.unlock();
+        clearTimeout(unlockTimer);
+        unlockTimer = setTimeout(closeUnlockOverlay, 2100);
+      }
+
+      const boardEl = document.getElementById('board');
+      function getCellCenter(idx) {
+        const cell = boardEl.children[idx];
+        if (!cell) return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+        const r = cell.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }
+
+      function spawnFromGenerator(chainKey, sourceIdx = null) {
+        if (state.energy <= 0) { showNotice('Brak energii! Odbierz ją w Misjach 📜', 'alert'); sfx.error(); return; }
+        const empty = [];
+        for (let i = 0; i < TOTAL_CELLS; i++) if (!state.board[i]) empty.push(i);
+        if (!empty.length) { showNotice('Plansza pełna! Połącz lub sprzedaj części', 'alert'); sfx.error(); return; }
+        let targetIdx = empty[Math.floor(Math.random() * empty.length)];
+        if (sourceIdx !== null) {
+          const sr = Math.floor(sourceIdx / COLS), sc = sourceIdx % COLS;
+          empty.sort((a, b) => (Math.abs(Math.floor(a / COLS) - sr) + Math.abs((a % COLS) - sc)) - (Math.abs(Math.floor(b / COLS) - sr) + Math.abs((b % COLS) - sc)));
+          targetIdx = empty[0];
+        }
+        const item = CHAINS[chainKey][Math.random() < getLuckyChance() ? 1 : 0];
+        state.board[targetIdx] = chainKey === 'body' ? { id: item.id, color: null } : item.id;
+        state.energy = clampEnergy(state.energy - 1);
+        if (state.energy === getMaxEnergy() - 1) state.lastRegenTime = Date.now();
+        trackQuestProgress('spawn', 1);
+        if (item.lvl > 1 && !state.discovered[chainKey].includes(item.lvl)) {
+          state.discovered[chainKey].push(item.lvl);
+          showUnlockPopup(chainKey, item);
+        }
+        sfx.spawn();
+        saveGame();
+        renderAll(targetIdx, 'spawn');
+      }
+
+      function moveOrMerge(fromIdx, toIdx) {
+        if (fromIdx === toIdx) return;
+        const fromVal = state.board[fromIdx];
+        const toVal = state.board[toIdx];
+        const fromId = getCellId(fromVal);
+        const toId = getCellId(toVal);
+        if (!fromId) return;
+        const fromItem = ITEM_MAP[fromId];
+
+        if (!toId) {
+          state.board[toIdx] = fromVal;
+          state.board[fromIdx] = null;
+          selectedIdx = toIdx;
+          sfx.click(); saveGame(); renderAll();
+          return;
+        }
+
+        if (fromId === toId && !fromItem.isGen && fromItem.lvl < 10) {
+          const key = isBodyId(fromId) ? 'body' : 'wheels';
+          const nextItem = CHAINS[key][fromItem.lvl];
+          const keptColor = getCellColor(toVal) || getCellColor(fromVal) || null;
+          state.board[toIdx] = key === 'body' ? { id: nextItem.id, color: keptColor } : nextItem.id;
+          state.board[fromIdx] = null;
+          selectedIdx = toIdx;
+          const pos = getCellCenter(toIdx);
+          spawnFloatingText(pos.x, pos.y, `${nextItem.name}!`, '#6ee7b7');
+          addXp(nextItem.lvl * 3, pos.x, pos.y + 18);
+          trackQuestProgress('merge', 1);
+          trackQuestProgress('reach_lvl', nextItem.lvl);
+          if (key === 'body') state.stats.maxBodyLvl = Math.max(state.stats.maxBodyLvl || 1, nextItem.lvl);
+          if (key === 'wheels') state.stats.maxWheelLvl = Math.max(state.stats.maxWheelLvl || 1, nextItem.lvl);
+          if (!state.discovered[key].includes(nextItem.lvl)) {
+            state.discovered[key].push(nextItem.lvl);
+            showUnlockPopup(key, nextItem);
+          }
+          sfx.merge(nextItem.lvl);
+          saveGame(); renderAll(toIdx, 'merge');
+          return;
+        }
+
+        state.board[toIdx] = fromVal;
+        state.board[fromIdx] = toVal;
+        selectedIdx = toIdx;
+        sfx.click(); saveGame(); renderAll();
+      }
+
+      function getClientMatchedIndices(client) {
+        const group = getClientGroup(client);
+        const used = new Set();
+        return client.items.map((reqId, partIdx) => {
+          if (partIdx === 0) {
+            if (client.isVip && client.requiredColor) {
+              const vipIdx = state.board.findIndex((v, i) => v && !used.has(i) && getCellId(v) === reqId && getCellColor(v) === client.requiredColor);
+              if (vipIdx !== -1) { used.add(vipIdx); return vipIdx; }
+              return -1;
+            }
+            const favIdx = state.board.findIndex((v, i) => v && !used.has(i) && getCellId(v) === reqId && getCellColor(v) === group.favoriteColor);
+            if (favIdx !== -1) { used.add(favIdx); return favIdx; }
+          }
+          const idx = state.board.findIndex((v, i) => v && !used.has(i) && getCellId(v) === reqId);
+          if (idx !== -1) { used.add(idx); return idx; }
+          return -1;
+        });
+      }
+
+      const garageOverlayEl = document.getElementById('garage-overlay');
+      function closeGarageRollout() { clearTimeout(garageTimer); garageOverlayEl.classList.remove('is-open'); }
+
+      function serveCurrentClient() {
+        const client = state.clientQueue[0];
+        if (!client) return;
+        const group = getClientGroup(client);
+        const matched = getClientMatchedIndices(client);
+        if (matched.includes(-1)) {
+          sfx.error();
+          showNotice(client.isVip ? `VIP wymaga lakieru: ${client.requiredColorName}` : 'Brakuje części do zamówienia', 'alert');
+          return;
+        }
+        const finalReward = Math.round(client.baseReward * getProfitMultiplier());
+        const bodyItem = ITEM_MAP[client.bodyId];
+        const wheelItem = ITEM_MAP[client.wheelId];
+        const paintedColor = getCellColor(state.board[matched[0]]);
+        const colorBonus = paintedColor === group.favoriteColor ? getColorBonusEnergy() : 0;
+        const totalEnergy = Math.min(5, Math.max(2, client.rewardEnergy || 2)) + colorBonus;
+
+        matched.forEach(idx => { state.board[idx] = null; if (selectedIdx === idx) selectedIdx = null; });
+        state.coins += finalReward;
+        state.energy = clampEnergy(state.energy + totalEnergy);
+        if (state.energy >= getMaxEnergy()) state.lastRegenTime = Date.now();
+        trackQuestProgress('order', 1);
+        addXp(client.xp);
+        sfx.order();
+
+        document.getElementById('garage-subtitle').textContent = client.isVip ? '★ Klient VIP obsłużony!' : 'Projekt ukończony!';
+        document.getElementById('garage-title').textContent = `${bodyItem.name}${paintedColor ? ` (${getPaintName(paintedColor)})` : ''} • ${wheelItem.name}`;
+        document.getElementById('garage-reward').textContent = `+${finalReward}💰 +${totalEnergy}⚡`;
+        const banner = document.getElementById('garage-bonus-banner');
+        if (colorBonus > 0) {
+          banner.textContent = `Idealny kolor! +${colorBonus}⚡ bonusu za gust klienta!`;
+          banner.classList.remove('hidden');
+          showNotice(`Idealny kolor! +${colorBonus}⚡`, 'bonus');
+        } else {
+          banner.classList.add('hidden');
+          showNotice(`Dostarczono! +${finalReward}💰 +${totalEnergy}⚡`, 'ok');
+        }
+        document.getElementById('garage-body-slot').innerHTML = getItemSvg(bodyItem.id, paintedColor || DEFAULT_BODY_COLOR);
+        document.getElementById('garage-wheel-rear').innerHTML = getItemSvg(wheelItem.id);
+        document.getElementById('garage-wheel-front').innerHTML = getItemSvg(wheelItem.id);
+        garageOverlayEl.classList.add('is-open');
+        clearTimeout(garageTimer);
+        garageTimer = setTimeout(closeGarageRollout, 1900);
+
+        state.clientQueue.shift();
+        state.clientQueue.push(createClient(false));
+        saveGame(); renderAll();
+      }
+
+      // Lakiernia
+      const paintModalEl = document.getElementById('paint-modal');
+      function openModal(el) { el.classList.add('is-open'); }
+      function closeModal(el) { el.classList.remove('is-open'); }
+
+      function openPaintBooth(idx) {
+        const v = state.board[idx];
+        const id = getCellId(v);
+        if (!id || !isBodyId(id)) { showNotice('Wybierz lub przeciągnij karoserię!', 'alert'); sfx.error(); return; }
+        paintTargetIdx = idx;
+        const cur = getCellColor(v);
+        paintSelectedColor = cur && PAINT_MAP[cur] ? cur : PAINT_COLORS[0].hex;
+        renderPaintModal();
+        openModal(paintModalEl);
+      }
+
+      function renderPaintModal() {
+        const v = state.board[paintTargetIdx];
+        const item = ITEM_MAP[getCellId(v)];
+        if (!item) return;
+        const client = state.clientQueue[0];
+        const group = client ? getClientGroup(client) : null;
+        const cost = getPaintCost(item.lvl);
+        document.getElementById('paint-car-label').textContent = `${item.name} (Poz. ${item.lvl})`;
+        document.getElementById('paint-coins').textContent = `💰 ${state.coins}`;
+        document.getElementById('paint-preview-svg').innerHTML = getItemSvg(item.id, paintSelectedColor);
+        const hint = document.getElementById('paint-hint-bar');
+        if (group) {
+          hint.classList.remove('hidden');
+          hint.innerHTML = `${group.icon} ${group.label}: ulubiony <strong>${group.favoriteColorName}</strong> (+${getColorBonusEnergy()}⚡)`;
+        } else hint.classList.add('hidden');
+        const swatches = document.getElementById('paint-swatches');
+        swatches.innerHTML = '';
+        PAINT_COLORS.forEach(p => {
+          const isFav = group && group.favoriteColor === p.hex;
+          const active = p.hex === paintSelectedColor;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `relative flex flex-col items-center gap-1 p-2 rounded-xl border ${active ? 'border-pink-400 bg-slate-800' : 'border-slate-700 bg-slate-950'}`;
+          btn.innerHTML = `${isFav ? '<span class="absolute top-1 right-1 text-[9px]">⭐</span>' : ''}<span class="w-6 h-6 rounded-full border border-white/80" style="background:${p.hex}"></span><span class="text-[9px] font-bold text-slate-200">${p.name}</span>`;
+          btn.addEventListener('click', () => { paintSelectedColor = p.hex; sfx.click(); renderPaintModal(); });
+          swatches.appendChild(btn);
+        });
+        const confirmBtn = document.getElementById('paint-confirm-btn');
+        const same = getCellColor(v) === paintSelectedColor;
+        const afford = state.coins >= cost;
+        confirmBtn.disabled = same || !afford;
+        confirmBtn.textContent = same ? 'Ten kolor jest już nałożony' : (!afford ? `Za mało monet (${cost}💰)` : `Polakieruj: ${getPaintName(paintSelectedColor)} (${cost}💰)`);
+      }
+
+      // Modale listowe
+      const questsListEl = document.getElementById('quests-list');
+      function renderQuestsModal() {
+        questsListEl.innerHTML = '';
+        const dBtn = document.getElementById('tab-daily');
+        const aBtn = document.getElementById('tab-ach');
+        dBtn.className = `py-2 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 ${activeQuestTab === 'daily' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`;
+        aBtn.className = `py-2 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 ${activeQuestTab === 'ach' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`;
+        if (activeQuestTab === 'daily') {
+          state.dailyQuests.forEach(q => {
+            const ready = q.progress >= q.target;
+            const row = document.createElement('div');
+            row.className = `rounded-xl p-2.5 border flex flex-col gap-1.5 ${ready ? 'bg-emerald-950/40 border-emerald-500/60' : 'bg-slate-800/75 border-slate-700'}`;
+            row.innerHTML = `<div class="flex items-start justify-between gap-2"><div><div class="text-xs font-extrabold text-white">${q.title} <span class="text-[9px] text-indigo-300">Poz.${q.tier}</span></div><div class="text-[11px] text-slate-300">${q.desc.replace('{t}', q.target)}</div></div><button type="button" data-claim-daily="${q.id}" ${ready ? '' : 'disabled'} class="shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-black ${ready ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-amber-300 border border-slate-700'}">${ready ? `Odbierz +${q.rewardEnergy}⚡` : `+${q.rewardEnergy}⚡ +${q.rewardCoins}💰`}</button></div><div class="text-[10px] text-slate-300">${Math.min(q.progress, q.target)}/${q.target}</div>`;
+            questsListEl.appendChild(row);
+          });
+        } else {
+          state.achievements.forEach(ach => {
+            const prog = getAchievementProgress(ach);
+            const ready = !ach.claimed && prog >= ach.target;
+            const row = document.createElement('div');
+            row.className = `rounded-xl p-2.5 border flex flex-col gap-1.5 ${ach.claimed ? 'bg-slate-900/50 border-slate-800 opacity-65' : ready ? 'bg-emerald-950/40 border-emerald-500/60' : 'bg-slate-800/75 border-slate-700'}`;
+            row.innerHTML = `<div class="flex items-start justify-between gap-2"><div><div class="text-xs font-extrabold text-white">🏆 ${ach.title}</div><div class="text-[11px] text-slate-300">${ach.desc}</div></div><button type="button" data-claim-ach="${ach.id}" ${ready ? '' : 'disabled'} class="shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-black ${ach.claimed ? 'bg-slate-800 text-slate-400' : ready ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-amber-300 border border-slate-700'}">${ach.claimed ? 'Odebrano ✓' : ready ? `Odbierz +${ach.rewardEnergy}⚡` : `+${ach.rewardEnergy}⚡ +${ach.rewardCoins}💰`}</button></div><div class="text-[10px] text-slate-300">${Math.min(prog, ach.target)}/${ach.target}</div>`;
+            questsListEl.appendChild(row);
+          });
+        }
+      }
+
+      questsListEl.addEventListener('click', e => {
+        const d = e.target.closest('[data-claim-daily]');
+        if (d && !d.disabled) {
+          const q = state.dailyQuests.find(x => x.id === d.dataset.claimDaily);
+          if (!q || q.progress < q.target) return;
+          state.energy = clampEnergy(state.energy + q.rewardEnergy);
+          state.coins += q.rewardCoins || 20;
+          q.tier += 1; q.progress = q.type === 'reach_lvl' ? state.stats.maxItemLvl : 0; q.target += 4;
+          sfx.order(); saveGame(); renderAll(); renderQuestsModal();
+          return;
+        }
+        const a = e.target.closest('[data-claim-ach]');
+        if (a && !a.disabled) {
+          const ach = state.achievements.find(x => x.id === a.dataset.claimAch);
+          if (!ach || ach.claimed) return;
+          ach.claimed = true;
+          state.energy = clampEnergy(state.energy + ach.rewardEnergy);
+          state.coins += ach.rewardCoins || 0;
+          sfx.order(); saveGame(); renderAll(); renderQuestsModal();
+        }
+      });
+
+      const upgradesListEl = document.getElementById('upgrades-list');
+      function renderUpgradesModal() {
+        document.getElementById('upgrades-coins').textContent = `💰 ${state.coins}`;
+        upgradesListEl.innerHTML = '';
+        UPGRADE_DEFS.forEach(def => {
+          const lvl = state.upgrades[def.id] || 0;
+          const isMax = lvl >= def.maxLvl;
+          const cost = isMax ? 0 : getUpgradeCost(def, lvl);
+          const canBuy = !isMax && state.coins >= cost;
+          const row = document.createElement('div');
+          row.className = `rounded-xl p-2.5 border flex items-center justify-between gap-2 ${canBuy ? 'bg-emerald-950/35 border-emerald-500/50' : 'bg-slate-800/75 border-slate-700'}`;
+          row.innerHTML = `<div class="min-w-0"><div class="text-xs font-extrabold text-white">${def.emoji} ${def.name} <span class="text-[9px] text-sky-300">${lvl}/${def.maxLvl}</span></div><div class="text-[11px] text-slate-300">${def.desc}</div></div><button type="button" data-buy-upg="${def.id}" ${canBuy ? '' : 'disabled'} class="shrink-0 px-2.5 py-2 rounded-xl text-[11px] font-black ${isMax ? 'bg-slate-800 text-slate-400' : canBuy ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-500 border border-slate-700'}">${isMax ? 'MAX' : `💰 ${cost}`}</button>`;
+          upgradesListEl.appendChild(row);
+        });
+      }
+
+      upgradesListEl.addEventListener('click', e => {
+        const b = e.target.closest('[data-buy-upg]');
+        if (!b || b.disabled) return;
+        const def = UPGRADE_DEFS.find(u => u.id === b.dataset.buyUpg);
+        const lvl = state.upgrades[def.id] || 0;
+        const cost = getUpgradeCost(def, lvl);
+        if (state.coins < cost) return;
+        state.coins -= cost;
+        state.upgrades[def.id] = lvl + 1;
+        if (def.id === 'battery') state.energy = clampEnergy(state.energy + 2);
+        sfx.order(); saveGame(); renderAll(); renderUpgradesModal();
+      });
+
+      function renderGarageCollectionModal() {
+        document.getElementById('garage-body-count').textContent = state.discovered.body.length;
+        document.getElementById('garage-wheel-count').textContent = state.discovered.wheels.length;
+        [['body', 'garage-body-grid'], ['wheels', 'garage-wheel-grid']].forEach(([key, elId]) => {
+          const grid = document.getElementById(elId);
+          grid.innerHTML = '';
+          CHAINS[key].forEach(item => {
+            const ok = state.discovered[key].includes(item.lvl);
+            const card = document.createElement('div');
+            card.className = ok ? 'rounded-xl p-1.5 border border-slate-600 flex flex-col items-center gap-1 text-center' : 'rounded-xl p-1.5 border border-slate-800 bg-slate-950 flex flex-col items-center gap-1 text-center opacity-75';
+            if (ok) card.style.background = item.bg;
+            card.innerHTML = ok
+              ? `<div class="w-10 h-10 flex items-center justify-center">${getItemSvg(item.id)}</div><span class="text-[9px] font-extrabold text-white truncate w-full">${item.name}</span>`
+              : `<div class="w-10 h-10 rounded-lg bg-slate-900 flex items-center justify-center font-black text-lg text-slate-500">?</div><span class="text-[9px] font-bold text-slate-500">???</span>`;
+            grid.appendChild(card);
+          });
+        });
+      }
+
+      function renderAll(animIdx = null, animType = null) {
+        document.getElementById('stat-coins').textContent = state.coins;
+        document.getElementById('stat-energy').textContent = `${state.energy}/${getMaxEnergy()}`;
+        document.getElementById('stat-level').textContent = state.level;
+        document.getElementById('xp-bar').style.width = Math.min(100, Math.round((state.xp / xpNeededForLevel(state.level)) * 100)) + '%';
+        document.getElementById('btn-sound').textContent = state.soundOn ? '🔊' : '🔇';
+        document.getElementById('upgrades-badge').classList.toggle('hidden', !UPGRADE_DEFS.some(d => (state.upgrades[d.id] || 0) < d.maxLvl && state.coins >= getUpgradeCost(d, state.upgrades[d.id] || 0)));
+        document.getElementById('garage-progress-badge').textContent = `${state.discovered.body.length + state.discovered.wheels.length}/20`;
+        const qReady = state.dailyQuests.filter(q => q.progress >= q.target).length + state.achievements.filter(a => !a.claimed && getAchievementProgress(a) >= a.target).length;
+        const qBadge = document.getElementById('quests-badge');
+        qBadge.textContent = qReady;
+        qBadge.classList.toggle('hidden', qReady === 0);
+
+        const ordersEl = document.getElementById('orders-container');
+        ordersEl.innerHTML = '';
+        const client = state.clientQueue[0];
+        if (client) {
+          const group = getClientGroup(client);
+          const matched = getClientMatchedIndices(client);
+          const isReady = !matched.includes(-1);
+          const finalReward = Math.round(client.baseReward * getProfitMultiplier());
+          const bonusE = getColorBonusEnergy();
+          const card = document.createElement('div');
+          card.className = `w-full rounded-xl p-2 border flex items-center justify-between gap-2 cursor-pointer ${isReady ? 'order-ready' : client.isVip ? 'order-vip' : 'bg-slate-900/90 border-slate-700/80'}`;
+          const parts = client.items.map((reqId, idx) => {
+            const item = ITEM_MAP[reqId];
+            const ok = matched[idx] !== -1;
+            const disc = isItemDiscovered(reqId);
+            const col = idx === 0 && client.isVip ? client.requiredColor : null;
+            return `<div class="flex items-center gap-1.5 px-2 py-1 rounded-lg border ${ok ? 'bg-emerald-500/20 border-emerald-400/70' : 'bg-slate-800 border-slate-700'}">${disc ? `<span class="w-6 h-6 flex items-center justify-center">${getItemSvg(reqId, col)}</span>` : `<span class="w-6 h-6 rounded bg-slate-900 flex items-center justify-center font-black text-xs text-slate-400">?</span>`}<div class="leading-none"><div class="text-[10px] font-extrabold ${ok ? 'text-emerald-200' : 'text-slate-200'}">${ok ? '✓ ' : ''}${disc ? item.name : '???'}</div><div class="text-[8px] text-slate-400">Poz.${item.lvl}${idx === 0 && client.isVip ? ` • ${client.requiredColorName}` : idx === 0 ? ` • +${bonusE}⚡` : ''}</div></div></div>`;
+          }).join('');
+          card.innerHTML = `<div class="flex flex-col gap-1 min-w-0 flex-1"><div class="flex items-center gap-1.5 text-[10px] font-bold text-slate-200"><span>${client.avatar} ${client.name}</span><span class="px-1.5 py-0.5 rounded text-[9px] font-black ${client.isVip ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 border border-slate-600 text-slate-200'}">${client.isVip ? '★ VIP +50%' : `${group.icon} ${group.label}`}</span></div><div class="flex items-center gap-1.5 flex-wrap">${parts}</div><div class="text-[10px] font-black text-amber-300">💰 ${finalReward} <span class="text-emerald-300">+${client.rewardEnergy}⚡</span></div></div><button type="button" class="shrink-0 px-3 py-2.5 rounded-xl font-black text-xs ${isReady ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400 border border-slate-700'}">${isReady ? 'ZŁÓŻ ✓' : 'BRAK'}</button>`;
+          card.addEventListener('click', serveCurrentClient);
+          ordersEl.appendChild(card);
+        }
+
+        boardEl.innerHTML = '';
+        const selId = selectedIdx !== null ? getCellId(state.board[selectedIdx]) : null;
+        const selItem = selId ? ITEM_MAP[selId] : null;
+        for (let i = 0; i < TOTAL_CELLS; i++) {
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+          cell.dataset.idx = i;
+          const v = state.board[i];
+          const id = getCellId(v);
+          const col = getCellColor(v);
+          if (i === selectedIdx) cell.classList.add('selected');
+          if (selItem && !selItem.isGen && i !== selectedIdx && id === selId && selItem.lvl < 10) cell.classList.add('merge-hint');
+          if (id && ITEM_MAP[id]) {
+            const item = ITEM_MAP[id];
+            const card = document.createElement('div');
+            card.className = 'item-card';
+            card.style.background = item.bg;
+            card.dataset.idx = i;
+            if (i === animIdx && animType === 'spawn') card.classList.add('anim-spawn');
+            if (i === animIdx && animType === 'merge') card.classList.add('anim-merge');
+            card.innerHTML = `${col ? `<span class="paint-dot" style="background:${col}"></span>` : ''}<span class="item-svg">${getItemSvg(id, col)}</span>${item.isGen ? '<span class="gen-badge">⚡</span>' : `<span class="item-lvl">${item.lvl}</span>`}`;
+            cell.appendChild(card);
+          }
+          boardEl.appendChild(cell);
+        }
+
+        const infoIcon = document.getElementById('info-icon');
+        const infoText = document.getElementById('info-text');
+        const sellBtn = document.getElementById('btn-sell');
+        if (selectedIdx === null || !state.board[selectedIdx]) {
+          infoIcon.innerHTML = '💡';
+          infoText.textContent = 'Przeciągnij karoserię na 🎨 Lakiernię!';
+          sellBtn.classList.add('hidden');
+        } else {
+          const v = state.board[selectedIdx];
+          const id = getCellId(v);
+          const col = getCellColor(v);
+          const item = ITEM_MAP[id];
+          infoIcon.innerHTML = getItemSvg(id, col);
+          if (item.isGen) {
+            infoText.textContent = `${item.name} — kliknij, aby wytworzyć`;
+            sellBtn.classList.add('hidden');
+          } else {
+            infoText.textContent = `${item.name} (Poz.${item.lvl})${col ? ` • ${getPaintName(col)}` : ''}`;
+            document.getElementById('sell-val').textContent = item.value;
+            sellBtn.classList.remove('hidden');
+          }
+        }
+      }
+
+      // Drag & Drop + Lakiernia
+      const dragGhostEl = document.getElementById('drag-ghost');
+      const btnPaintEl = document.getElementById('btn-paint');
+      boardEl.addEventListener('pointerdown', e => {
+        const card = e.target.closest('.item-card');
+        if (!card) return;
+        const idx = Number(card.dataset.idx);
+        const v = state.board[idx];
+        const id = getCellId(v);
+        if (!id) return;
+        e.preventDefault();
+        getAudioCtx();
+        const item = ITEM_MAP[id];
+        dragState = { active: true, fromIdx: idx, startX: e.clientX, startY: e.clientY, moved: false, pointerId: e.pointerId };
+        document.getElementById('ghost-svg').innerHTML = getItemSvg(id, getCellColor(v));
+        document.getElementById('ghost-lvl').textContent = item.isGen ? '⚡' : item.lvl;
+        dragGhostEl.style.background = item.bg;
+      });
+
+      window.addEventListener('pointermove', e => {
+        if (!dragState.active || e.pointerId !== dragState.pointerId) return;
+        if (Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) > 8) {
+          dragState.moved = true;
+          dragGhostEl.style.display = 'flex';
+          dragGhostEl.style.left = e.clientX + 'px';
+          dragGhostEl.style.top = e.clientY + 'px';
+          document.querySelectorAll('.cell.drag-over').forEach(el => el.classList.remove('drag-over'));
+          btnPaintEl.classList.remove('drag-over');
+          const el = document.elementFromPoint(e.clientX, e.clientY);
+          if (el && el.closest('#btn-paint')) btnPaintEl.classList.add('drag-over');
+          else if (el && el.closest('.cell')) el.closest('.cell').classList.add('drag-over');
+        }
+      }, { passive: false });
+
+      window.addEventListener('pointerup', e => {
+        if (!dragState.active || e.pointerId !== dragState.pointerId) return;
+        const fromIdx = dragState.fromIdx;
+        const moved = dragState.moved;
+        dragState.active = false;
+        dragGhostEl.style.display = 'none';
+        document.querySelectorAll('.cell.drag-over').forEach(el => el.classList.remove('drag-over'));
+        btnPaintEl.classList.remove('drag-over');
+        if (!moved) {
+          const item = ITEM_MAP[getCellId(state.board[fromIdx])];
+          if (item && item.isGen) spawnFromGenerator(item.chain, fromIdx);
+          else { selectedIdx = selectedIdx === fromIdx ? null : fromIdx; sfx.click(); renderAll(); }
+          return;
+        }
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        if (el && el.closest('#btn-paint')) { openPaintBooth(fromIdx); return; }
+        const cell = el && el.closest('.cell');
+        if (cell) moveOrMerge(fromIdx, Number(cell.dataset.idx));
+      });
+
+      // Przyciski i modale
+      garageOverlayEl.addEventListener('click', closeGarageRollout);
+      unlockOverlayEl.addEventListener('click', closeUnlockOverlay);
+
+      const tutorialModalEl = document.getElementById('tutorial-modal');
+      const closeTutorial = () => { try { localStorage.setItem(TUTORIAL_KEY, '1'); } catch (e) {} closeModal(tutorialModalEl); };
+      document.getElementById('btn-help').addEventListener('click', () => openModal(tutorialModalEl));
+      document.getElementById('tutorial-close').addEventListener('click', closeTutorial);
+      document.getElementById('tutorial-start-btn').addEventListener('click', closeTutorial);
+      tutorialModalEl.addEventListener('click', e => { if (e.target === tutorialModalEl) closeTutorial(); });
+
+      document.getElementById('btn-spawn-body').addEventListener('click', () => {
+        const idx = state.board.findIndex(v => getCellId(v) === 'gen_body');
+        spawnFromGenerator('body', idx !== -1 ? idx : null);
+      });
+      document.getElementById('btn-spawn-wheels').addEventListener('click', () => {
+        const idx = state.board.findIndex(v => getCellId(v) === 'gen_wheels');
+        spawnFromGenerator('wheels', idx !== -1 ? idx : null);
+      });
+
+      btnPaintEl.addEventListener('click', () => {
+        if (selectedIdx === null || !state.board[selectedIdx] || !isBodyId(getCellId(state.board[selectedIdx]))) {
+          showNotice('Wybierz karoserię lub przeciągnij ją na Lakiernię 🎨', 'alert');
+          return;
+        }
+        openPaintBooth(selectedIdx);
+      });
+      document.getElementById('paint-close').addEventListener('click', () => closeModal(paintModalEl));
+      paintModalEl.addEventListener('click', e => { if (e.target === paintModalEl) closeModal(paintModalEl); });
+      document.getElementById('paint-confirm-btn').addEventListener('click', () => {
+        const v = state.board[paintTargetIdx];
+        const id = getCellId(v);
+        const item = ITEM_MAP[id];
+        const cost = getPaintCost(item.lvl);
+        if (state.coins < cost) return;
+        state.coins -= cost;
+        state.board[paintTargetIdx] = { id, color: paintSelectedColor };
+        sfx.paint(); closeModal(paintModalEl); saveGame(); renderAll();
+        showNotice(`Polakierowano na ${getPaintName(paintSelectedColor)}!`, 'bonus');
+      });
+
+      const garageColModalEl = document.getElementById('garage-collection-modal');
+      document.getElementById('btn-garage').addEventListener('click', () => { renderGarageCollectionModal(); openModal(garageColModalEl); });
+      document.getElementById('garage-collection-close').addEventListener('click', () => closeModal(garageColModalEl));
+      garageColModalEl.addEventListener('click', e => { if (e.target === garageColModalEl) closeModal(garageColModalEl); });
+
+      const upgradesModalEl = document.getElementById('upgrades-modal');
+      document.getElementById('btn-upgrades').addEventListener('click', () => { renderUpgradesModal(); openModal(upgradesModalEl); });
+      document.getElementById('upgrades-close').addEventListener('click', () => closeModal(upgradesModalEl));
+      upgradesModalEl.addEventListener('click', e => { if (e.target === upgradesModalEl) closeModal(upgradesModalEl); });
+
+      const questsModalEl = document.getElementById('quests-modal');
+      document.getElementById('btn-quests').addEventListener('click', () => { renderQuestsModal(); openModal(questsModalEl); });
+      document.getElementById('quests-close').addEventListener('click', () => closeModal(questsModalEl));
+      questsModalEl.addEventListener('click', e => { if (e.target === questsModalEl) closeModal(questsModalEl); });
+      document.getElementById('tab-daily').addEventListener('click', () => { activeQuestTab = 'daily'; renderQuestsModal(); });
+      document.getElementById('tab-ach').addEventListener('click', () => { activeQuestTab = 'ach'; renderQuestsModal(); });
+
+      document.getElementById('btn-sell').addEventListener('click', () => {
+        if (selectedIdx === null || !state.board[selectedIdx]) return;
+        const item = ITEM_MAP[getCellId(state.board[selectedIdx])];
+        if (!item || item.isGen) return;
+        state.board[selectedIdx] = null;
+        state.coins += item.value;
+        selectedIdx = null;
+        sfx.sell(); saveGame(); renderAll();
+        showNotice(`Sprzedano za +${item.value}💰`, 'ok');
+      });
+
+      document.getElementById('btn-sound').addEventListener('click', () => {
+        state.soundOn = !state.soundOn;
+        saveGame(); renderAll();
+        showNotice(state.soundOn ? 'Dźwięk włączony' : 'Dźwięk wyłączony', 'alert');
+      });
+
+      const modalOverlay = document.getElementById('modal-overlay');
+      const resetBox = document.getElementById('reset-confirm-box');
+      document.getElementById('btn-energy').addEventListener('click', () => {
+        resetBox.classList.add('hidden');
+        document.getElementById('modal-energy-desc').innerHTML = `Energia odnawia się (+1⚡ co <strong>${getEnergyRegenMs() / 1000}s</strong>), limit: <strong>${getMaxEnergy()}⚡</strong>. Bonus ⚡ daje też dopasowany lakier u klientów.`;
+        openModal(modalOverlay);
+      });
+      document.getElementById('modal-close').addEventListener('click', () => closeModal(modalOverlay));
+      modalOverlay.addEventListener('click', e => { if (e.target === modalOverlay) closeModal(modalOverlay); });
+      document.getElementById('modal-open-quests-btn').addEventListener('click', () => { closeModal(modalOverlay); renderQuestsModal(); openModal(questsModalEl); });
+      document.getElementById('modal-open-upgrades-btn').addEventListener('click', () => { closeModal(modalOverlay); renderUpgradesModal(); openModal(upgradesModalEl); });
+      document.getElementById('modal-reset-btn').addEventListener('click', () => resetBox.classList.toggle('hidden'));
+      document.getElementById('reset-confirm-no').addEventListener('click', () => resetBox.classList.add('hidden'));
+      document.getElementById('reset-confirm-yes').addEventListener('click', () => {
+        localStorage.removeItem(SAVE_KEY);
+        localStorage.removeItem(TUTORIAL_KEY);
+        initNewGame(); renderAll();
+        closeModal(modalOverlay);
+        openModal(tutorialModalEl);
+        showNotice('Postęp zresetowany', 'alert');
+      });
+
+      setInterval(() => {
+        const maxE = getMaxEnergy();
+        const regenMs = getEnergyRegenMs();
+        const timerEl = document.getElementById('energy-timer');
+        if (state.energy >= maxE) { timerEl.textContent = 'Pełna'; state.lastRegenTime = Date.now(); return; }
+        const now = Date.now();
+        const elapsed = now - state.lastRegenTime;
+        if (elapsed >= regenMs) {
+          state.energy = clampEnergy(state.energy + Math.floor(elapsed / regenMs));
+          state.lastRegenTime = now - (elapsed % regenMs);
+          saveGame(); renderAll();
+        }
+        timerEl.textContent = `+1 za ${Math.max(1, Math.ceil((regenMs - (Date.now() - state.lastRegenTime)) / 1000))}s`;
+      }, 1000);
+
+      function boot() {
+        if (!loadGame()) initNewGame();
+        renderAll();
+        let seen = false;
+        try { seen = localStorage.getItem(TUTORIAL_KEY) === '1'; } catch (e) {}
+        if (!seen) openModal(tutorialModalEl);
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+      else boot();
+    })();
+  </script>
+</body>
+</html>
+```
